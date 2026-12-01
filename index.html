@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VLSM-Kalkylatorn — Steg-för-steg-guide för subnät</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            sans: ['"DM Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html { scroll-behavior: smooth; font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif; }
+    h1, h2, h3, h4 { font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; text-wrap: balance; }
+    input[type="range"] { accent-color: #0284c7; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    @keyframes stepFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .step-enter { animation: stepFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes barGrow {
+      from { opacity: 0; transform: scaleX(0.3); }
+      to { opacity: 1; transform: scaleX(1); }
+    }
+    .bar-block { transform-origin: left center; animation: barGrow 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+    @media (prefers-reduced-motion: reduce) {
+      .step-enter, .bar-block { animation: none !important; }
+      * { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      <a href="#konfiguration" class="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+        VLSM-Kalkylatorn
+      </a>
+      <nav aria-label="Huvudnavigering" class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+        <a href="#konfiguration" class="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">Konfiguration</a>
+        <a href="#steg-for-steg" class="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">Steg-för-steg</a>
+        <a href="#adressutrymme" class="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">Adressutrymme</a>
+        <a href="#subnattabell" class="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0">Subnättabell</a>
+      </nav>
+      <div class="flex items-center shrink-0">
+        <button id="header-start-btn" type="button" class="h-9 px-4 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0">
+          Starta beräkning
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+    <div class="flex flex-col gap-1">
+      <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+        Variable Length Subnet Masking (VLSM)
+      </h1>
+      <p class="text-sm text-slate-600 max-w-3xl">
+        Räkna ut effektiva IPv4-subnät från <span class="font-mono">/8</span> till <span class="font-mono">/30</span> med full 32-bitars adressmatematik, stegvis genomgång och övningsläge.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left: Configuration Panel -->
+      <section id="konfiguration" class="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col gap-6">
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-lg font-semibold text-slate-900 tracking-tight">Konfiguration</h2>
+            <button id="reset-btn" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer">
+              Återställ
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <span class="text-xs font-medium text-slate-500">Färdiga övningsexempel</span>
+            <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg">
+              <button type="button" data-preset="office-24" class="preset-btn px-2 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors truncate cursor-pointer">Kontorsnät (/24)</button>
+              <button type="button" data-preset="campus-16" class="preset-btn px-2 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors truncate cursor-pointer">Företagsnät (/16)</button>
+              <button type="button" data-preset="isp-8" class="preset-btn px-2 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors truncate cursor-pointer">Stort nät (/8)</button>
+            </div>
+            <button id="random-btn" type="button" class="w-full h-10 px-3.5 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:border-sky-500 hover:text-sky-800 text-xs font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap">
+              Slumpa övningsuppgift
+            </button>
+          </div>
+        </div>
+
+        <hr class="border-slate-100" />
+
+        <!-- Base Network -->
+        <div class="flex flex-col gap-4">
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 class="text-sm font-semibold text-slate-900">1. Basnät</h3>
+            <span id="base-mask-preview" class="text-xs font-mono tabular-nums text-slate-500">255.255.255.0</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-8 flex flex-col gap-1.5">
+              <label for="base-ip-input" class="text-xs font-medium text-slate-600">IP-adress</label>
+              <input id="base-ip-input" type="text" inputmode="decimal" value="192.168.1.0" placeholder="192.168.1.0" class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white font-mono text-sm text-slate-900 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15" />
+            </div>
+            <div class="sm:col-span-4 flex flex-col gap-1.5">
+              <label for="base-cidr-select" class="text-xs font-medium text-slate-600">CIDR-prefix</label>
+              <select id="base-cidr-select" class="w-full h-10 px-2.5 rounded-lg border border-slate-300 bg-white font-mono text-sm text-slate-900 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15 cursor-pointer"></select>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between text-xs text-slate-600">
+              <label for="base-cidr-slider">Nätverksstorlek (prefix)</label>
+              <span id="base-slider-label" class="font-mono tabular-nums font-medium text-slate-900">/24 (256 IP)</span>
+            </div>
+            <input id="base-cidr-slider" type="range" min="8" max="30" step="1" value="24" class="w-full h-2 rounded-lg bg-slate-200 cursor-pointer" />
+            <div class="flex justify-between text-[11px] font-mono tabular-nums text-slate-400">
+              <span>/8 (Stort)</span>
+              <span>/16</span>
+              <span>/24</span>
+              <span>/30 (Litet)</span>
+            </div>
+          </div>
+
+          <div id="base-summary-meta" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600"></div>
+          <div id="base-correction-box" class="hidden rounded-lg border border-amber-200 bg-amber-50/75 p-3 text-xs text-amber-950 leading-relaxed"></div>
+        </div>
+
+        <hr class="border-slate-100" />
+
+        <!-- Requested Subnets -->
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-slate-900">2. Önskade subnät</h3>
+            <span id="subnet-count-label" class="text-xs text-slate-500 tabular-nums">3 st</span>
+          </div>
+          <div class="grid grid-cols-12 gap-2 text-[11px] font-medium text-slate-500 px-0.5">
+            <span class="col-span-6">Subnätsnamn</span>
+            <span class="col-span-4">Önskade hosts</span>
+            <span class="col-span-2 text-right">Ta bort</span>
+          </div>
+          <div id="subnets-list" class="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-0.5"></div>
+          <button id="add-subnet-btn" type="button" class="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 text-sm font-medium text-slate-700 hover:border-sky-500 hover:text-sky-700 hover:bg-sky-50/40 transition-colors cursor-pointer">
+            + Lägg till subnät
+          </button>
+          <div id="live-capacity-row" class="flex items-center justify-between text-xs pt-1"></div>
+        </div>
+
+        <div id="validation-error-box" role="alert" class="hidden rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-950 leading-relaxed"></div>
+
+        <button id="start-calc-btn" type="button" class="w-full h-11 px-4 inline-flex items-center justify-center gap-2 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold transition-colors cursor-pointer">
+          Starta beräkning
+        </button>
+      </section>
+
+      <!-- Right: Step Stage + Address Space Bar -->
+      <div class="lg:col-span-8 flex flex-col gap-6 min-w-0">
+        <section id="steg-for-steg" class="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col"></section>
+        <section id="adressutrymme" class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col gap-4"></section>
+      </div>
+    </div>
+
+    <!-- Bottom: Summary Table -->
+    <section id="subnattabell" class="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col"></section>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white mt-8">
+    <div class="max-w-[1400px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>VLSM-Kalkylatorn · Interaktivt övningsverktyg för nätverksteknik (CCNA)</span>
+      <span>Tips: Använd piltangenterna ← och → för att stega under beräkningen</span>
+    </div>
+  </footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const PALETTE = [
+    { swatch: '#0284c7' },
+    { swatch: '#059669' },
+    { swatch: '#d97706' },
+    { swatch: '#4f46e5' },
+    { swatch: '#e11d48' },
+    { swatch: '#0d9488' },
+    { swatch: '#334155' },
+    { swatch: '#ea580c' }
+  ];
+
+  const PRESETS = {
+    'office-24': {
+      baseIp: '192.168.1.0',
+      prefix: 24,
+      subnets: [
+        { name: 'Servernät', hosts: 20 },
+        { name: 'LAN A', hosts: 50 },
+        { name: 'WAN-länk', hosts: 2 }
+      ]
+    },
+    'campus-16': {
+      baseIp: '172.16.0.0',
+      prefix: 16,
+      subnets: [
+        { name: 'Gäst-WiFi', hosts: 400 },
+        { name: 'Huvudkontor', hosts: 5000 },
+        { name: 'Datacenter', hosts: 120 },
+        { name: 'Router-länk', hosts: 2 }
+      ]
+    },
+    'isp-8': {
+      baseIp: '10.0.0.0',
+      prefix: 8,
+      subnets: [
+        { name: 'Region Nord', hosts: 120000 },
+        { name: 'Region Syd', hosts: 45000 },
+        { name: 'Kärnnät', hosts: 500 },
+        { name: 'Backbone P2P', hosts: 2 }
+      ]
+    }
+  };
+
+  const DEPT_NAMES = [
+    'Ekonomi', 'IT-drift', 'Försäljning', 'Kundtjänst', 'Utveckling', 'Gäst-WiFi',
+    'Serverhall', 'HR & Admin', 'Lager & Logistik', 'Marknad', 'Produktion',
+    'Konferens', 'Ledning', 'Support', 'DMZ', 'Säkerhet'
+  ];
+  const LINK_NAMES = ['WAN-länk', 'Router-länk', 'ISP-länk', 'P2P-länk'];
+  const BIT_WEIGHTS = [128, 64, 32, 16, 8, 4, 2, 1];
+
+  let idSeq = 1;
+  const state = {
+    baseIp: '192.168.1.0',
+    basePrefix: 24,
+    subnets: [
+      { id: 's1', name: 'Servernät', hosts: 20 },
+      { id: 's2', name: 'LAN A', hosts: 50 },
+      { id: 's3', name: 'WAN-länk', hosts: 2 }
+    ],
+    plan: null,
+    currentStepIndex: 0,
+    scaleMode: 'linear',
+    practiceMode: false,
+    practiceStates: {},
+    hoveredBlockId: null,
+    isDirty: false,
+    error: null
+  };
+
+  /* -------------------- 32-bit Unsigned Integer IPv4 Math -------------------- */
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtNum(n) {
+    return Number(n).toLocaleString('sv-SE');
+  }
+
+  function fmtPct(v) {
+    if (v === 0) return '0 %';
+    if (v < 0.01) return '< 0,01 %';
+    if (v < 1) return v.toFixed(2).replace('.', ',') + ' %';
+    if (v < 10) return v.toFixed(1).replace('.', ',') + ' %';
+    return String(Math.round(v * 10) / 10).replace('.', ',') + ' %';
+  }
+
+  function parseIpToUint32(ip) {
+    const parts = String(ip || '').trim().split('.');
+    if (parts.length !== 4) return null;
+    let res = 0;
+    for (let i = 0; i < 4; i++) {
+      if (!/^\d{1,3}$/.test(parts[i])) return null;
+      const num = Number(parts[i]);
+      if (num < 0 || num > 255) return null;
+      res = ((res << 8) | num) >>> 0;
+    }
+    return res >>> 0;
+  }
+
+  function uint32ToIp(val) {
+    const u = val >>> 0;
+    return ((u >>> 24) & 255) + '.' + ((u >>> 16) & 255) + '.' + ((u >>> 8) & 255) + '.' + (u & 255);
+  }
+
+  function uint32ToOctets(val) {
+    const u = val >>> 0;
+    return [(u >>> 24) & 255, (u >>> 16) & 255, (u >>> 8) & 255, u & 255];
+  }
+
+  function octetToBin(o) {
+    return (o & 255).toString(2).padStart(8, '0');
+  }
+
+  function prefixToMaskUint32(prefix) {
+    if (prefix <= 0) return 0;
+    if (prefix >= 32) return 0xffffffff >>> 0;
+    return (0xffffffff << (32 - prefix)) >>> 0;
+  }
+
+  function parseMaskInputToPrefix(input) {
+    const trimmed = String(input || '').trim();
+    if (!trimmed) return null;
+    const m = trimmed.match(/^\/?(\d{1,2})$/);
+    if (m) {
+      const p = Number(m[1]);
+      return p >= 0 && p <= 32 ? p : null;
+    }
+    const maskInt = parseIpToUint32(trimmed);
+    if (maskInt === null) return null;
+    for (let p = 0; p <= 32; p++) {
+      if (prefixToMaskUint32(p) === maskInt) return p;
+    }
+    return null;
+  }
+
+  function findRequiredHostBits(hosts) {
+    const req = hosts + 2;
+    let bits = Math.max(2, Math.ceil(Math.log2(req)));
+    while (Math.pow(2, bits) < req) bits++;
+    return bits;
+  }
+
+  function inspectBaseNetwork(ipInput, prefix) {
+    const origInt = parseIpToUint32(ipInput);
+    if (origInt === null || prefix < 8 || prefix > 30) return null;
+    const maskInt = prefixToMaskUint32(prefix);
+    const netInt = (origInt & maskInt) >>> 0;
+    const total = Math.pow(2, 32 - prefix);
+    const bcastInt = (netInt + total - 1) >>> 0;
+    return {
+      originalIp: uint32ToIp(origInt),
+      originalInt: origInt,
+      prefix: prefix,
+      networkIdInt: netInt,
+      networkIdIp: uint32ToIp(netInt),
+      maskInt: maskInt,
+      maskIp: uint32ToIp(maskInt),
+      broadcastInt: bcastInt,
+      broadcastIp: uint32ToIp(bcastInt),
+      totalAddresses: total,
+      usableAddresses: Math.max(0, total - 2),
+      wasCorrected: origInt !== netInt
+    };
+  }
+
+  function calculateVlsmPlan(ipInput, prefix, requests) {
+    const base = inspectBaseNetwork(ipInput, prefix);
+    if (!base) {
+      return {
+        ok: false,
+        errorTitle: 'Ogiltig IP-adress för basnätet',
+        errorMessage: 'Kontrollera att basnätets IP-adress består av fyra oktetter mellan 0 och 255, till exempel 192.168.1.0.'
+      };
+    }
+    if (!requests.length) {
+      return { ok: false, errorTitle: 'Inga subnät angivna', errorMessage: 'Lägg till minst ett subnät innan du startar beräkningen.' };
+    }
+    for (let i = 0; i < requests.length; i++) {
+      const r = requests[i];
+      const label = (r.name || '').trim() || ('Subnät ' + (i + 1));
+      if (!Number.isFinite(r.hosts) || !Number.isInteger(r.hosts) || r.hosts < 1) {
+        return { ok: false, errorTitle: 'Ogiltigt antal hosts för ' + label, errorMessage: 'Ange ett heltal på minst 1 önskad host för varje subnät.' };
+      }
+      if (r.hosts > 16777214) {
+        return { ok: false, errorTitle: 'För många hosts för ' + label, errorMessage: 'Maxgränsen för ett enskilt subnät är 16 777 214 hosts (ett helt /8-nät).' };
+      }
+    }
+
+    const indexed = requests.map((r, idx) => ({
+      id: r.id,
+      name: (r.name || '').trim() || ('Subnät ' + (idx + 1)),
+      hosts: r.hosts,
+      originalIndex: idx
+    }));
+
+    const sorted = indexed.slice().sort((a, b) => b.hosts !== a.hosts ? b.hosts - a.hosts : a.originalIndex - b.originalIndex);
+
+    let totalAlloc = 0;
+    for (const item of sorted) {
+      const bits = findRequiredHostBits(item.hosts);
+      const block = Math.pow(2, bits);
+      const neededPrefix = 32 - bits;
+      if (neededPrefix < base.prefix) {
+        return {
+          ok: false,
+          errorTitle: 'Subnätet "' + item.name + '" är för stort för basnätet',
+          errorMessage: '"' + item.name + '" kräver ' + fmtNum(item.hosts) + ' + 2 = ' + fmtNum(item.hosts + 2) + ' adresser, vilket ger tvåpotensen ' + fmtNum(block) + ' (/' + neededPrefix + '). Basnätet ' + base.networkIdIp + '/' + base.prefix + ' rymmer bara ' + fmtNum(base.totalAddresses) + ' adresser.',
+          errorDetail: neededPrefix >= 8 ? 'Tips: Ändra basnätets prefix till minst /' + neededPrefix + '.' : 'Minska antalet önskade hosts.'
+        };
+      }
+      totalAlloc += block;
+    }
+
+    if (totalAlloc > base.totalAddresses) {
+      const deficit = totalAlloc - base.totalAddresses;
+      const minBits = Math.ceil(Math.log2(totalAlloc));
+      const suggested = 32 - minBits;
+      return {
+        ok: false,
+        errorTitle: 'Adressutrymmet i basnätet räcker inte till',
+        errorMessage: 'Dina subnät behöver totalt ' + fmtNum(totalAlloc) + ' adresser (inkl. Nät-ID, Broadcast och avrundning till tvåpotenser), men basnätet ' + base.networkIdIp + '/' + base.prefix + ' rymmer endast ' + fmtNum(base.totalAddresses) + ' adresser.',
+        errorDetail: suggested >= 8
+          ? 'Det saknas ' + fmtNum(deficit) + ' adresser. Prova att utöka basnätet till /' + suggested + ' (' + fmtNum(Math.pow(2, 32 - suggested)) + ' adresser) eller minska antalet hosts.'
+          : 'Det saknas ' + fmtNum(deficit) + ' adresser. Minska antalet önskade hosts.'
+      };
+    }
+
+    let cursor = base.networkIdInt;
+    const baseEnd = base.networkIdInt + base.totalAddresses;
+
+    const sortedSubnets = sorted.map((item, sIdx) => {
+      const hostBits = findRequiredHostBits(item.hosts);
+      const blockSize = Math.pow(2, hostBits);
+      const newPrefix = 32 - hostBits;
+      const maskInt = prefixToMaskUint32(newPrefix);
+      const netInt = cursor >>> 0;
+      const bcastInt = (cursor + blockSize - 1) >>> 0;
+      const firstInt = (cursor + 1) >>> 0;
+      const lastInt = (cursor + blockSize - 2) >>> 0;
+      const nextCursor = cursor + blockSize;
+      const nextOutside = nextCursor >= baseEnd;
+      const nextInt = nextCursor <= 0xffffffff ? (nextCursor >>> 0) : null;
+
+      const sOct = uint32ToOctets(netInt);
+      const eOct = uint32ToOctets(bcastInt);
+      const crossesOctet = sOct[0] !== eOct[0] || sOct[1] !== eOct[1] || sOct[2] !== eOct[2];
+
+      const intOctIdx = Math.min(3, Math.floor((newPrefix - 1) / 8));
+      const bitsInOct = newPrefix - intOctIdx * 8;
+      const magicNumber = Math.pow(2, 8 - bitsInOct);
+
+      cursor = nextCursor;
+
+      return {
+        id: item.id,
+        originalIndex: item.originalIndex,
+        sortedIndex: sIdx,
+        name: item.name,
+        requestedHosts: item.hosts,
+        requiredAddresses: item.hosts + 2,
+        hostBits: hostBits,
+        borrowedBits: newPrefix - base.prefix,
+        blockSize: blockSize,
+        usableHosts: blockSize - 2,
+        spareHosts: blockSize - 2 - item.hosts,
+        prefix: newPrefix,
+        maskInt: maskInt,
+        maskIp: uint32ToIp(maskInt),
+        networkIdInt: netInt,
+        networkIdIp: uint32ToIp(netInt),
+        firstHostInt: firstInt,
+        firstHostIp: uint32ToIp(firstInt),
+        lastHostInt: lastInt,
+        lastHostIp: uint32ToIp(lastInt),
+        broadcastInt: bcastInt,
+        broadcastIp: uint32ToIp(bcastInt),
+        nextNetworkInt: nextInt,
+        nextNetworkIp: nextInt !== null ? uint32ToIp(nextInt) : null,
+        nextNetworkOutsideBase: nextOutside,
+        crossesOctetBoundary: crossesOctet,
+        interestingOctetIndex: intOctIdx,
+        magicNumber: magicNumber,
+        color: PALETTE[sIdx % PALETTE.length],
+        sharePercent: (blockSize / base.totalAddresses) * 100
+      };
+    });
+
+    const freeAddresses = base.totalAddresses - totalAlloc;
+    const utilizationPercent = (totalAlloc / base.totalAddresses) * 100;
+    const nextFreeNetworkIp = freeAddresses > 0 && cursor <= 0xffffffff ? uint32ToIp(cursor >>> 0) : null;
+
+    const steps = [];
+    let idx = 0;
+    steps.push({ index: idx++, kind: 'sorting', phaseLabel: 'Fas 1 · Sortering', title: 'Den gyllene regeln: Störst subnät först', shortLabel: 'Sortering', subnetIndex: null, committedCount: 0 });
+    sortedSubnets.forEach((s, i) => {
+      const n = i + 1, tot = sortedSubnets.length;
+      steps.push({ index: idx++, kind: 'hosts_power', phaseLabel: 'Fas 2 · Subnät ' + n + ' av ' + tot + ' · Del 1 av 3', title: s.name + ': Host-krav och närmaste tvåpotens', shortLabel: s.name + ' (1/3)', subnetIndex: i, committedCount: i });
+      steps.push({ index: idx++, kind: 'subnet_mask', phaseLabel: 'Fas 2 · Subnät ' + n + ' av ' + tot + ' · Del 2 av 3', title: s.name + ': Ny subnätmask och binär struktur', shortLabel: s.name + ' (2/3)', subnetIndex: i, committedCount: i });
+      steps.push({ index: idx++, kind: 'addresses_jump', phaseLabel: 'Fas 2 · Subnät ' + n + ' av ' + tot + ' · Del 3 av 3', title: s.name + ': Adresser, hopp och tilldelning', shortLabel: s.name + ' (3/3)', subnetIndex: i, committedCount: i + 1 });
+    });
+    steps.push({ index: idx++, kind: 'summary', phaseLabel: 'Fas 3 · Slutresultat', title: 'Sammanfattning av din färdiga VLSM-plan', shortLabel: 'Sammanfattning', subnetIndex: null, committedCount: sortedSubnets.length });
+
+    const practiceSteps = [];
+    let pIdx = 0;
+    practiceSteps.push({ index: pIdx++, kind: 'sorting', phaseLabel: 'Övningsläge · Fas 1 · Sortering', title: 'Den gyllene regeln: Störst subnät först', shortLabel: 'Sortering', subnetIndex: null, committedCount: 0 });
+    sortedSubnets.forEach((s, i) => {
+      practiceSteps.push({ index: pIdx++, kind: 'practice_challenge', phaseLabel: 'Övningsläge · Subnät ' + (i + 1) + ' av ' + sortedSubnets.length, title: 'Beräkna ' + s.name + ' (' + fmtNum(s.requestedHosts) + ' hosts)', shortLabel: s.name, subnetIndex: i, committedCount: i });
+    });
+    practiceSteps.push({ index: pIdx++, kind: 'summary', phaseLabel: 'Övningsläge · Klart', title: 'Sammanfattning av din färdiga VLSM-plan', shortLabel: 'Sammanfattning', subnetIndex: null, committedCount: sortedSubnets.length });
+
+    const minShare = Math.min.apply(null, sortedSubnets.map(s => s.sharePercent));
+
+    return {
+      ok: true,
+      plan: {
+        base: base,
+        originalRequests: indexed,
+        sortedSubnets: sortedSubnets,
+        totalAllocatedAddresses: totalAlloc,
+        freeAddresses: freeAddresses,
+        utilizationPercent: utilizationPercent,
+        nextFreeNetworkIp: nextFreeNetworkIp,
+        steps: steps,
+        practiceSteps: practiceSteps,
+        recommendLogScale: minShare < 1.5
+      }
+    };
+  }
+
+  function randInt(min, max) {
+    return min + Math.floor(Math.random() * (max - min + 1));
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function generateRandomExercise() {
+    const prefix = randInt(16, 24);
+    const baseHostBits = 32 - prefix;
+    const total = Math.pow(2, baseHostBits);
+    let rawIp;
+    if (prefix <= 18) {
+      rawIp = Math.random() < 0.5 ? ('10.' + randInt(1, 220) + '.' + randInt(0, 240) + '.0') : ('172.' + randInt(16, 31) + '.' + randInt(0, 240) + '.0');
+    } else if (prefix <= 21) {
+      const pick = randInt(0, 2);
+      rawIp = pick === 0 ? ('172.' + randInt(16, 31) + '.' + randInt(0, 240) + '.0') : pick === 1 ? ('10.' + randInt(10, 200) + '.' + randInt(0, 240) + '.0') : ('192.168.' + randInt(0, 240) + '.0');
+    } else {
+      rawIp = Math.random() < 0.65 ? ('192.168.' + randInt(1, 240) + '.0') : ('10.' + randInt(1, 150) + '.' + randInt(1, 240) + '.0');
+    }
+    const baseIp = uint32ToIp(((parseIpToUint32(rawIp) || 0xc0a80100) & prefixToMaskUint32(prefix)) >>> 0);
+    const count = Math.random() < 0.5 ? 4 : 5;
+    const exps = [];
+    let rem = total;
+    let prevExp = baseHostBits - 1;
+    for (let i = 0; i < count; i++) {
+      const reserve = (count - 1 - i) * 4;
+      const maxExp = Math.min(baseHostBits - 1, Math.floor(Math.log2(rem - reserve)));
+      let e;
+      if (i === count - 1 && Math.random() < 0.7) {
+        e = 2;
+      } else if (i === 0) {
+        const minFirst = Math.max(3, maxExp - 1);
+        e = randInt(minFirst, Math.max(minFirst, maxExp));
+      } else {
+        const upper = Math.min(maxExp, Math.max(2, prevExp - (Math.random() < 0.75 ? 1 : 0)));
+        const lower = Math.max(2, upper - (baseHostBits >= 12 ? 3 : 2));
+        e = randInt(Math.min(lower, upper), upper);
+      }
+      e = Math.max(2, Math.min(maxExp, e));
+      exps.push(e);
+      rem -= Math.pow(2, e);
+      prevExp = e;
+    }
+
+    const depts = shuffle(DEPT_NAMES);
+    const links = shuffle(LINK_NAMES);
+    let di = 0, li = 0;
+    const subs = exps.map(e => {
+      let hosts;
+      if (e === 2) {
+        hosts = 2;
+      } else {
+        const minH = Math.pow(2, e - 1) - 1;
+        const maxH = Math.pow(2, e) - 2;
+        const raw = randInt(minH, maxH);
+        if (maxH >= 1000) hosts = Math.min(maxH, Math.max(minH, Math.round(raw / 50) * 50));
+        else if (maxH >= 100) hosts = Math.min(maxH, Math.max(minH, Math.round(raw / 5) * 5));
+        else hosts = raw;
+      }
+      const name = (hosts === 2 && li < links.length) ? links[li++] : depts[di++ % depts.length];
+      return { id: 'rnd-' + (idSeq++), name: name, hosts: hosts };
+    });
+
+    return { baseIp: baseIp, prefix: prefix, subnets: shuffle(subs) };
+  }
+
+  function initPracticeStates(plan) {
+    const map = {};
+    plan.sortedSubnets.forEach(s => {
+      map[s.id] = {
+        networkIdInput: '',
+        broadcastInput: '',
+        maskInput: '',
+        attempts: 0,
+        checked: false,
+        networkIdCorrect: false,
+        broadcastCorrect: false,
+        maskCorrect: false,
+        solved: false,
+        revealedSolution: false,
+        hintShown: false
+      };
+    });
+    return map;
+  }
+
+  function getActiveSteps() {
+    if (!state.plan) return [];
+    return state.practiceMode ? state.plan.practiceSteps : state.plan.steps;
+  }
+
+  function getCommittedSubnets() {
+    if (!state.plan) return [];
+    const steps = getActiveSteps();
+    const step = steps[state.currentStepIndex];
+    if (!step) return [];
+    if (state.practiceMode) {
+      return state.plan.sortedSubnets.filter(s => state.practiceStates[s.id] && state.practiceStates[s.id].solved);
+    }
+    return state.plan.sortedSubnets.slice(0, step.committedCount);
+  }
+
+  function getMaxUnlockedStepIndex() {
+    const steps = getActiveSteps();
+    if (!state.practiceMode || !state.plan) return steps.length - 1;
+    const firstUnsolved = state.plan.sortedSubnets.findIndex(s => !(state.practiceStates[s.id] && state.practiceStates[s.id].solved));
+    return firstUnsolved === -1 ? steps.length - 1 : 1 + firstUnsolved;
+  }
+
+  function isNextLocked() {
+    if (!state.plan || !state.practiceMode) return false;
+    const step = getActiveSteps()[state.currentStepIndex];
+    if (!step || step.kind !== 'practice_challenge' || step.subnetIndex === null) return false;
+    const sub = state.plan.sortedSubnets[step.subnetIndex];
+    return !(state.practiceStates[sub.id] && state.practiceStates[sub.id].solved);
+  }
+
+  /* -------------------- DOM Initialization & Config Rendering -------------------- */
+
+  const cidrSelect = document.getElementById('base-cidr-select');
+  for (let p = 8; p <= 30; p++) {
+    const opt = document.createElement('option');
+    opt.value = String(p);
+    opt.textContent = '/' + p;
+    if (p === 24) opt.selected = true;
+    cidrSelect.appendChild(opt);
+  }
+
+  function renderConfig() {
+    document.getElementById('base-ip-input').value = state.baseIp;
+    cidrSelect.value = String(state.basePrefix);
+    document.getElementById('base-cidr-slider').value = String(state.basePrefix);
+    document.getElementById('base-mask-preview').textContent = uint32ToIp(prefixToMaskUint32(state.basePrefix));
+    document.getElementById('base-slider-label').textContent = '/' + state.basePrefix + ' (' + fmtNum(Math.pow(2, 32 - state.basePrefix)) + ' IP)';
+    document.getElementById('subnet-count-label').textContent = state.subnets.length + ' st';
+
+    const preview = inspectBaseNetwork(state.baseIp, state.basePrefix);
+    const metaEl = document.getElementById('base-summary-meta');
+    const corrEl = document.getElementById('base-correction-box');
+
+    if (preview) {
+      metaEl.innerHTML =
+        '<span class="font-mono tabular-nums font-medium text-slate-900">' + esc(preview.networkIdIp) + '/' + preview.prefix + '</span>' +
+        '<span class="text-slate-300">·</span>' +
+        '<span class="tabular-nums">' + fmtNum(preview.totalAddresses) + ' totalt</span>' +
+        '<span class="text-slate-300">·</span>' +
+        '<span class="tabular-nums">' + fmtNum(preview.usableAddresses) + ' användbara</span>';
+      if (preview.wasCorrected) {
+        corrEl.classList.remove('hidden');
+        corrEl.innerHTML =
+          '<div class="font-semibold mb-0.5">Automatisk nät-ID-korrigering</div>' +
+          '<div><code class="font-mono font-medium">' + esc(preview.originalIp) + '</code> är en värdadress för masken <code class="font-mono">/' + preview.prefix + '</code>. Basnätet korrigeras automatiskt till <code class="font-mono font-semibold">' + esc(preview.networkIdIp) + '/' + preview.prefix + '</code>.</div>';
+      } else {
+        corrEl.classList.add('hidden');
+      }
+    } else {
+      metaEl.innerHTML = '<span class="text-rose-700">Ange en giltig IPv4-adress med fyra oktetter (0–255).</span>';
+      corrEl.classList.add('hidden');
+    }
+
+    const listEl = document.getElementById('subnets-list');
+    listEl.innerHTML = state.subnets.map((sub, i) =>
+      '<div class="grid grid-cols-12 gap-2 items-center">' +
+        '<input type="text" data-sub-name="' + esc(sub.id) + '" value="' + esc(sub.name) + '" placeholder="Subnät ' + (i + 1) + '" class="col-span-6 h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15" />' +
+        '<input type="number" min="1" max="16777214" step="1" data-sub-hosts="' + esc(sub.id) + '" value="' + (Number.isNaN(sub.hosts) ? '' : sub.hosts) + '" placeholder="50" class="col-span-4 h-10 px-3 rounded-lg border border-slate-300 bg-white font-mono tabular-nums text-sm text-slate-900 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/15" />' +
+        '<div class="col-span-2 flex justify-end">' +
+          '<button type="button" data-remove-sub="' + esc(sub.id) + '" ' + (state.subnets.length <= 1 ? 'disabled' : '') + ' class="w-10 h-10 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed" title="Ta bort">✕</button>' +
+        '</div>' +
+      '</div>'
+    ).join('');
+
+    let liveTotal = 0;
+    state.subnets.forEach(s => {
+      if (Number.isInteger(s.hosts) && s.hosts >= 1 && s.hosts <= 16777214) {
+        liveTotal += Math.pow(2, findRequiredHostBits(s.hosts));
+      }
+    });
+    const capEl = document.getElementById('live-capacity-row');
+    if (preview) {
+      const over = liveTotal > preview.totalAddresses;
+      capEl.innerHTML =
+        '<span class="text-slate-500">Krävs (inkl. 2ⁿ-block):</span>' +
+        '<span class="font-mono tabular-nums font-medium ' + (over ? 'text-rose-700' : 'text-slate-800') + '">' + fmtNum(liveTotal) + ' / ' + fmtNum(preview.totalAddresses) + ' IP</span>';
+    } else {
+      capEl.innerHTML = '';
+    }
+
+    const errEl = document.getElementById('validation-error-box');
+    if (state.error) {
+      errEl.classList.remove('hidden');
+      errEl.innerHTML =
+        '<div class="font-semibold mb-0.5">' + esc(state.error.title) + '</div>' +
+        '<div>' + esc(state.error.message) + '</div>' +
+        (state.error.detail ? '<div class="text-rose-800 font-medium pt-1">' + esc(state.error.detail) + '</div>' : '');
+    } else {
+      errEl.classList.add('hidden');
+    }
+
+    const startLabel = state.plan && state.isDirty ? 'Beräkna med nya värden' : state.plan ? 'Starta om beräkning' : 'Starta beräkning';
+    document.getElementById('start-calc-btn').textContent = startLabel;
+    document.getElementById('header-start-btn').textContent = state.plan ? 'Starta om' : 'Starta beräkning';
+  }
+
+  /* -------------------- Step Stage Rendering -------------------- */
+
+  function renderPracticeToggleHtml() {
+    const on = state.practiceMode;
+    return '<button type="button" id="toggle-practice-btn" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" class="h-9 px-3 inline-flex items-center gap-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ' +
+      (on ? 'border-sky-600 bg-sky-50 text-sky-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50') + '">' +
+      '<span>Övningsläge</span>' +
+      '<span class="relative inline-flex h-4 w-7 items-center rounded-full transition-colors ' + (on ? 'bg-sky-700' : 'bg-slate-300') + '">' +
+        '<span class="inline-block h-3 w-3 rounded-full bg-white transition-transform ' + (on ? 'translate-x-3.5' : 'translate-x-0.5') + '"></span>' +
+      '</span>' +
+    '</button>';
+  }
+
+  function renderStage() {
+    const el = document.getElementById('steg-for-steg');
+
+    if (!state.plan) {
+      el.innerHTML =
+        '<div class="p-6 sm:p-8 flex flex-col gap-6">' +
+          '<div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">' +
+            '<div class="flex flex-col gap-2 max-w-2xl">' +
+              '<span class="text-xs font-medium text-sky-700">' + (state.practiceMode ? 'Övningsläge aktivt' : 'Interaktiv VLSM-genomgång') + '</span>' +
+              '<h2 class="text-2xl font-bold text-slate-900 tracking-tight">' + (state.practiceMode ? 'Testa dina VLSM-kunskaper själv' : 'Lär dig räkna ut VLSM steg för steg') + '</h2>' +
+              '<p class="text-sm sm:text-base text-slate-600 leading-relaxed">' +
+                (state.practiceMode
+                  ? 'I övningsläget döljs svaren för varje subnät. Du fyller själv i Nät-ID, Broadcast och ny subnätmask och klickar på Rätta för direkt återkoppling innan du går vidare.'
+                  : 'Konfigurera ditt basnät och önskade subnät till vänster, eller testa direkt med exempelvärdena. Varje uträkning delas upp i tydliga steg med tvåpotenser, binära masker och 32-bitars adresshopp.') +
+              '</p>' +
+            '</div>' +
+            renderPracticeToggleHtml() +
+          '</div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-2 border-t border-slate-100">' +
+            '<div class="flex flex-col gap-1.5"><span class="text-xs font-mono text-slate-400">01</span><h3 class="text-sm font-semibold text-slate-900">Sortering (Gyllene regeln)</h3><p class="text-xs text-slate-600 leading-relaxed">Subnäten sorteras alltid från störst till minst för att undvika överlappning och fragmentering.</p></div>' +
+            '<div class="flex flex-col gap-1.5"><span class="text-xs font-mono text-slate-400">02</span><h3 class="text-sm font-semibold text-slate-900">' + (state.practiceMode ? 'Räkna och rätta själv' : 'Tvåpotens, mask och hopp') + '</h3><p class="text-xs text-slate-600 leading-relaxed">' + (state.practiceMode ? 'Ange Nät-ID, Broadcast och ny mask (decimal eller CIDR) för varje nät och få pedagogisk rättning direkt.' : 'Se host-bitar, binär subnätmask med färgkodade bitar och exakta 32-bitars adresshopp.') + '</p></div>' +
+            '<div class="flex flex-col gap-1.5"><span class="text-xs font-mono text-slate-400">03</span><h3 class="text-sm font-semibold text-slate-900">Adressutrymme och tabell</h3><p class="text-xs text-slate-600 leading-relaxed">Följ hur adressutrymmet fylls block för block och hur den färdiga subnättabellen växer fram rad för rad.</p></div>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center gap-3">' +
+            '<button type="button" id="stage-start-btn" class="h-11 px-5 inline-flex items-center gap-2 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold transition-colors cursor-pointer">' + (state.practiceMode ? 'Starta övning' : 'Starta steg-för-steg-beräkning') + '</button>' +
+            '<button type="button" id="stage-random-btn" class="h-11 px-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium transition-colors cursor-pointer">Slumpa övningsuppgift</button>' +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    const steps = getActiveSteps();
+    const step = steps[state.currentStepIndex];
+    const isFirst = state.currentStepIndex === 0;
+    const isLast = state.currentStepIndex === steps.length - 1;
+    const blocked = isNextLocked();
+    const maxUnlocked = getMaxUnlockedStepIndex();
+    const pct = ((state.currentStepIndex + 1) / steps.length) * 100;
+    const activeSubnet = step.subnetIndex !== null ? state.plan.sortedSubnets[step.subnetIndex] : null;
+
+    const crumbsHtml = steps.map((s, idx) => {
+      const isCur = idx === state.currentStepIndex;
+      const locked = state.practiceMode && idx > maxUnlocked;
+      const pSolved = state.practiceMode && s.kind === 'practice_challenge' && s.subnetIndex !== null && state.practiceStates[state.plan.sortedSubnets[s.subnetIndex].id]?.solved;
+      const completed = !state.practiceMode ? idx < state.currentStepIndex : (pSolved || (idx === 0 && state.currentStepIndex > 0));
+      const cls = isCur
+        ? 'bg-slate-900 text-white font-medium cursor-pointer'
+        : locked
+          ? 'text-slate-400 opacity-60 cursor-not-allowed'
+          : completed
+            ? 'bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer'
+            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer';
+      return '<button type="button" data-goto-step="' + idx + '" ' + (locked ? 'disabled' : '') + ' class="px-2.5 py-1 text-xs rounded-md whitespace-nowrap shrink-0 ' + cls + '">' +
+        (locked ? '🔒 ' : pSolved && !isCur ? '✓ ' : '') + esc(s.shortLabel) + '</button>';
+    }).join('');
+
+    let bodyHtml = '';
+    if (step.kind === 'sorting') bodyHtml = renderSortingHtml();
+    else if (step.kind === 'hosts_power' && activeSubnet) bodyHtml = renderHostsPowerHtml(activeSubnet);
+    else if (step.kind === 'subnet_mask' && activeSubnet) bodyHtml = renderSubnetMaskHtml(activeSubnet);
+    else if (step.kind === 'addresses_jump' && activeSubnet) bodyHtml = renderAddressesJumpHtml(activeSubnet);
+    else if (step.kind === 'practice_challenge' && activeSubnet) bodyHtml = renderPracticeChallengeHtml(activeSubnet);
+    else if (step.kind === 'summary') bodyHtml = renderSummaryHtml();
+
+    el.innerHTML =
+      '<div class="h-1 w-full bg-slate-100"><div class="h-full bg-sky-600 transition-all duration-300" style="width:' + pct + '%"></div></div>' +
+      '<div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col gap-4">' +
+        '<div class="flex flex-wrap items-center justify-between gap-3">' +
+          '<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">' +
+            '<span class="font-medium text-sky-700">' + esc(step.phaseLabel) + '</span>' +
+            '<span class="text-slate-300">·</span>' +
+            '<span class="font-mono tabular-nums">Steg ' + (state.currentStepIndex + 1) + ' av ' + steps.length + '</span>' +
+            '<span class="text-slate-300">·</span>' +
+            '<span class="font-mono tabular-nums">Basnät ' + esc(state.plan.base.networkIdIp) + '/' + state.plan.base.prefix + '</span>' +
+          '</div>' +
+          renderPracticeToggleHtml() +
+        '</div>' +
+        '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+          '<h2 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight min-w-0">' + esc(step.title) + '</h2>' +
+          '<div class="flex items-center gap-2 shrink-0">' +
+            '<button type="button" id="prev-step-btn" ' + (isFirst ? 'disabled' : '') + ' class="h-10 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap">← Föregående steg</button>' +
+            '<button type="button" id="next-step-btn" ' + (isLast || blocked ? 'disabled' : '') + ' class="h-10 px-4 inline-flex items-center gap-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap">' + (blocked ? '🔒 ' : '') + 'Nästa steg →</button>' +
+          '</div>' +
+        '</div>' +
+        '<nav class="flex items-center gap-1 overflow-x-auto pb-0.5">' + crumbsHtml + '</nav>' +
+      '</div>' +
+      '<div class="p-5 sm:p-6 min-h-[340px] step-enter">' + bodyHtml + '</div>';
+  }
+
+  function renderSortingHtml() {
+    const plan = state.plan;
+    const changed = plan.sortedSubnets.some((s, i) => s.originalIndex !== i);
+    const corrBanner = plan.base.wasCorrected
+      ? '<div class="rounded-lg border border-amber-200 bg-amber-50/75 p-4 text-xs sm:text-sm text-amber-950 leading-relaxed">' +
+          '<div class="font-semibold mb-0.5">Basnätets adress justerades före start</div>' +
+          'Du angav <code class="font-mono font-medium">' + esc(plan.base.originalIp) + '/' + plan.base.prefix + '</code>, som har 1-bitar i host-delen. Genom bitvis AND med <code class="font-mono">' + esc(plan.base.maskIp) + '</code> korrigerades basnätet till det rena nät-ID:t <code class="font-mono font-semibold">' + esc(plan.base.networkIdIp) + '/' + plan.base.prefix + '</code>.' +
+        '</div>'
+      : '';
+
+    const origRows = plan.originalRequests.map((r, i) =>
+      '<div class="px-3.5 py-2.5 flex items-center justify-between gap-3 text-sm">' +
+        '<div class="flex items-center gap-2.5 min-w-0"><span class="font-mono text-xs text-slate-400 w-5">' + (i + 1) + '.</span><span class="font-medium text-slate-700 truncate">' + esc(r.name) + '</span></div>' +
+        '<span class="font-mono tabular-nums text-xs text-slate-600 shrink-0">' + fmtNum(r.hosts) + ' hosts</span>' +
+      '</div>'
+    ).join('');
+
+    const sortedRows = plan.sortedSubnets.map((s, i) => {
+      const moved = s.originalIndex !== i;
+      return '<div class="px-3.5 py-2.5 flex items-center justify-between gap-3 text-sm">' +
+        '<div class="flex items-center gap-2.5 min-w-0">' +
+          '<span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:' + s.color.swatch + '"></span>' +
+          '<span class="font-mono text-xs font-semibold text-slate-500 w-5">' + (i + 1) + '.</span>' +
+          '<span class="font-semibold text-slate-900 truncate">' + esc(s.name) + '</span>' +
+        '</div>' +
+        '<div class="flex items-center gap-2 shrink-0">' +
+          (moved ? '<span class="text-[11px] text-sky-700 font-medium">var #' + (s.originalIndex + 1) + '</span>' : '') +
+          '<span class="font-mono tabular-nums text-xs font-semibold text-slate-900">' + fmtNum(s.requestedHosts) + ' hosts</span>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    return '<div class="flex flex-col gap-6">' +
+      corrBanner +
+      '<p class="text-sm sm:text-base text-slate-700 leading-relaxed max-w-3xl">I VLSM måste vi <strong>alltid börja med subnätet som kräver flest hosts</strong> och arbeta oss nedåt. Varje subnät måste börja på en adress som är jämnt delbar med sin egen blockstorlek (en tvåpotens). När stora block placeras först hamnar efterföljande mindre block automatiskt på giltiga gränser utan överlappning eller fragmentering.</p>' +
+      '<div class="grid grid-cols-1 md:grid-cols-11 gap-4 items-start">' +
+        '<div class="md:col-span-5 flex flex-col gap-2">' +
+          '<div class="flex justify-between text-xs"><span class="font-semibold text-slate-500">Din inmatningsordning</span><span class="text-slate-400">Osorterad</span></div>' +
+          '<div class="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-slate-50/50">' + origRows + '</div>' +
+        '</div>' +
+        '<div class="md:col-span-1 flex items-center justify-center py-1 md:pt-12 text-sky-600 font-bold text-lg">→</div>' +
+        '<div class="md:col-span-5 flex flex-col gap-2">' +
+          '<div class="flex justify-between text-xs"><span class="font-semibold text-sky-800">Beräkningsordning (Störst först)</span><span class="text-sky-700">' + (changed ? 'Omsorterad' : 'Redan rätt ordning') + '</span></div>' +
+          '<div class="divide-y divide-slate-100 border border-sky-200 rounded-lg bg-white">' + sortedRows + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<p class="text-xs text-slate-500">' + (state.practiceMode
+        ? 'Klicka på <strong class="text-slate-700">Nästa steg</strong> för att själv räkna ut Nät-ID, Broadcast och ny mask för <strong class="text-slate-700">' + esc(plan.sortedSubnets[0].name) + '</strong>.'
+        : 'Klicka på <strong class="text-slate-700">Nästa steg</strong> för att påbörja uträkningen för det största nätet (' + esc(plan.sortedSubnets[0].name) + ').') + '</p>' +
+    '</div>';
+  }
+
+  function renderHostsPowerHtml(sub) {
+    const minExp = Math.max(2, sub.hostBits - 2);
+    const maxExp = Math.min(24, Math.max(minExp + 4, sub.hostBits + 2));
+    let cards = '';
+    for (let n = minExp; n <= maxExp; n++) {
+      const size = Math.pow(2, n);
+      const chosen = n === sub.hostBits;
+      const tooSmall = size < sub.requiredAddresses;
+      cards += '<div class="rounded-lg border p-3 flex flex-col gap-1 ' +
+        (chosen ? 'border-sky-600 bg-sky-50/70' : tooSmall ? 'border-slate-200 bg-slate-50/60 opacity-70' : 'border-slate-200 bg-white') + '">' +
+        '<div class="flex items-baseline justify-between gap-1">' +
+          '<span class="font-mono text-sm font-semibold ' + (chosen ? 'text-sky-900' : 'text-slate-700') + '">2<sup>' + n + '</sup></span>' +
+          '<span class="text-[11px] font-medium ' + (chosen ? 'text-sky-700' : tooSmall ? 'text-rose-700' : 'text-slate-400') + '">' + (chosen ? 'Vald' : tooSmall ? 'För liten' : 'För stor') + '</span>' +
+        '</div>' +
+        '<span class="font-mono tabular-nums text-base font-semibold ' + (chosen ? 'text-slate-900' : 'text-slate-600') + '">' + fmtNum(size) + '</span>' +
+        '<span class="text-[11px] text-slate-500">' + n + ' host-bitar</span>' +
+      '</div>';
+    }
+
+    return '<div class="flex flex-col gap-6">' +
+      '<div class="flex items-center gap-2.5 text-sm text-slate-600">' +
+        '<span class="w-3 h-3 rounded-sm shrink-0" style="background:' + sub.color.swatch + '"></span>' +
+        '<span>Beräknar subnät <strong class="text-slate-900">' + esc(sub.name) + '</strong> (behov: <strong class="font-mono tabular-nums text-slate-900">' + fmtNum(sub.requestedHosts) + '</strong> hosts)</span>' +
+      '</div>' +
+      '<div class="bg-slate-50 border border-slate-200 rounded-lg p-4 sm:p-5 flex flex-col gap-3">' +
+        '<p class="text-sm text-slate-700 leading-relaxed">Varje IPv4-subnät reserverar <strong>2 adresser</strong> (Nät-ID &amp; Broadcast). Därför räknar vi alltid:</p>' +
+        '<div class="flex flex-wrap items-baseline gap-3 font-mono tabular-nums pt-1">' +
+          '<div class="flex flex-col"><span class="text-xl sm:text-2xl font-semibold text-slate-900">' + fmtNum(sub.requestedHosts) + '</span><span class="text-[11px] font-sans text-slate-500">Önskade hosts</span></div>' +
+          '<span class="text-xl text-slate-400">+</span>' +
+          '<div class="flex flex-col"><span class="text-xl sm:text-2xl font-semibold text-slate-900">2</span><span class="text-[11px] font-sans text-slate-500">Nät-ID &amp; Broadcast</span></div>' +
+          '<span class="text-xl text-slate-400">=</span>' +
+          '<div class="flex flex-col"><span class="text-xl sm:text-2xl font-semibold text-sky-700">' + fmtNum(sub.requiredAddresses) + ' adresser</span><span class="text-[11px] font-sans text-sky-700 font-medium">Totalt behov</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="flex flex-col gap-2.5">' +
+        '<div class="flex flex-wrap items-baseline justify-between gap-2">' +
+          '<h3 class="text-sm font-semibold text-slate-900">Minsta tvåpotens (2ⁿ) som rymmer ' + fmtNum(sub.requiredAddresses) + ' adresser</h3>' +
+          '<span class="text-xs font-mono tabular-nums text-sky-700 font-medium">2^' + sub.hostBits + ' = ' + fmtNum(sub.blockSize) + ' → ' + sub.hostBits + ' host-bitar</span>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 sm:grid-cols-5 gap-2">' + cards + '</div>' +
+      '</div>' +
+      '<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700 pt-2 border-t border-slate-100">' +
+        '<span>Blockstorlek: <strong class="font-mono tabular-nums text-slate-900">' + fmtNum(sub.blockSize) + ' adresser</strong></span>' +
+        '<span class="text-slate-300">·</span>' +
+        '<span>Användbara hosts: <strong class="font-mono tabular-nums text-slate-900">' + fmtNum(sub.usableHosts) + '</strong></span>' +
+        '<span class="text-slate-300">·</span>' +
+        '<span>Reserv: <strong class="font-mono tabular-nums text-emerald-700">+' + fmtNum(sub.spareHosts) + ' lediga värdar</strong></span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderSubnetMaskHtml(sub) {
+    const basePrefix = state.plan.base.prefix;
+    const octets = uint32ToOctets(sub.maskInt);
+    const intIdx = sub.interestingOctetIndex;
+    const intVal = octets[intIdx];
+    const intBin = octetToBin(intVal);
+    const activeWeights = BIT_WEIGHTS.filter((_, i) => intBin[i] === '1');
+
+    const octetsHtml = octets.map((val, oIdx) => {
+      const bin = octetToBin(val);
+      const isInt = oIdx === intIdx;
+      const bitsHtml = bin.split('').map((ch, bIdx) => {
+        const gBit = oIdx * 8 + bIdx;
+        const cls = gBit < basePrefix
+          ? 'bg-sky-100 text-sky-900 border-sky-300'
+          : gBit < sub.prefix
+            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+            : 'bg-amber-50 text-amber-900 border-amber-300';
+        return '<div class="h-7 rounded border font-mono text-xs font-semibold flex items-center justify-center ' + cls + '">' + ch + '</div>';
+      }).join('');
+      return '<div class="rounded-lg border p-3 flex flex-col gap-2 ' + (isInt ? 'border-sky-400 bg-sky-50/25' : 'border-slate-200 bg-white') + '">' +
+        '<div class="flex items-baseline justify-between text-xs"><span class="' + (isInt ? 'font-semibold text-sky-900' : 'text-slate-500') + '">Oktett ' + (oIdx + 1) + (isInt ? ' (aktiv)' : '') + '</span><span class="font-mono font-semibold text-slate-900">' + val + '</span></div>' +
+        '<div class="grid grid-cols-8 gap-1">' + bitsHtml + '</div>' +
+      '</div>';
+    }).join('');
+
+    const weightsHtml = BIT_WEIGHTS.map((w, bIdx) => {
+      const gBit = intIdx * 8 + bIdx;
+      const isOne = intBin[bIdx] === '1';
+      const isLastOne = gBit === sub.prefix - 1;
+      const isBorrowed = gBit >= basePrefix && gBit < sub.prefix;
+      const cellCls = !isOne ? 'bg-amber-50 text-amber-900 border-amber-300' : isBorrowed ? 'bg-emerald-100 text-emerald-900 border-emerald-400' : 'bg-sky-100 text-sky-900 border-sky-300';
+      return '<div class="flex flex-col items-center gap-1">' +
+        '<span class="font-mono text-[11px] tabular-nums ' + (isLastOne ? 'font-bold text-emerald-800' : isOne ? 'font-medium text-slate-700' : 'text-slate-400') + '">' + w + '</span>' +
+        '<div class="w-full h-8 rounded-md border font-mono text-xs font-semibold flex items-center justify-center ' + cellCls + '">' + (isOne ? '1' : '0') + '</div>' +
+      '</div>';
+    }).join('');
+
+    return '<div class="flex flex-col gap-6">' +
+      '<div class="bg-slate-50 border border-slate-200 rounded-lg p-4 sm:p-5 flex flex-col gap-3">' +
+        '<p class="text-sm text-slate-700">En IPv4-adress har alltid <strong>32 bitar</strong>. Med <strong>' + sub.hostBits + ' host-bitar</strong> blir det nya prefixet:</p>' +
+        '<div class="flex flex-wrap items-baseline gap-3 font-mono tabular-nums">' +
+          '<div class="flex flex-col"><span class="text-xl sm:text-2xl font-semibold text-slate-900">32</span><span class="text-[11px] font-sans text-slate-500">Totala bitar</span></div>' +
+          '<span class="text-xl text-slate-400">−</span>' +
+          '<div class="flex flex-col"><span class="text-xl sm:text-2xl font-semibold text-amber-800">' + sub.hostBits + '</span><span class="text-[11px] font-sans text-amber-800">Host-bitar</span></div>' +
+          '<span class="text-xl text-slate-400">=</span>' +
+          '<div class="flex flex-col"><span class="text-xl sm:text-2xl font-semibold text-sky-700">/' + sub.prefix + '</span><span class="text-[11px] font-sans text-sky-700 font-medium">Nytt prefix</span></div>' +
+          '<span class="text-slate-300">→</span>' +
+          '<div class="flex flex-col"><span class="text-xl sm:text-2xl font-semibold text-slate-900">' + esc(sub.maskIp) + '</span><span class="text-[11px] font-sans text-slate-500">Decimal mask · ' + sub.borrowedBits + ' lånade bitar från /' + basePrefix + '</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="flex flex-col gap-3">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<h3 class="text-sm font-semibold text-slate-900">Binär subnätmask (32 bitar)</h3>' +
+          '<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-sky-100 border border-sky-400 inline-block"></span>Basnät (' + basePrefix + ' bit)</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-100 border border-emerald-400 inline-block"></span>Lånade (' + sub.borrowedBits + ' bit)</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-50 border border-amber-400 inline-block"></span>Host (' + sub.hostBits + ' bit)</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">' + octetsHtml + '</div>' +
+      '</div>' +
+      '<div class="border-t border-slate-100 pt-4 flex flex-col gap-3">' +
+        '<div class="flex flex-wrap items-baseline justify-between gap-2">' +
+          '<h3 class="text-sm font-semibold text-slate-900">Så får du oktett ' + (intIdx + 1) + ' (' + intVal + ') i decimalform</h3>' +
+          '<span class="font-mono text-xs text-slate-600">' + (activeWeights.length ? activeWeights.join(' + ') : '0') + ' = ' + intVal + '</span>' +
+        '</div>' +
+        '<div class="grid grid-cols-8 gap-1.5 max-w-xl">' + weightsHtml + '</div>' +
+        '<p class="text-xs text-slate-600">Sista nätverksbiten i oktett ' + (intIdx + 1) + ' har bitvikten <strong class="font-mono text-slate-900">' + sub.magicNumber + '</strong> → blockhoppet i oktetten är <strong class="font-mono text-slate-900">+' + sub.magicNumber + '</strong> (totalt <strong class="font-mono">' + fmtNum(sub.blockSize) + '</strong> IP).</p>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderAddressesJumpHtml(sub) {
+    const prev = sub.sortedIndex > 0 ? state.plan.sortedSubnets[sub.sortedIndex - 1] : null;
+    const intro = prev
+      ? 'Föregående subnät (<strong>' + esc(prev.name) + '</strong>) slutade på Broadcast <code class="font-mono font-semibold text-slate-900">' + esc(prev.broadcastIp) + '</code>. Därför startar <strong>' + esc(sub.name) + '</strong> på nästa adress (+1): <code class="font-mono font-semibold text-sky-800">' + esc(sub.networkIdIp) + '/' + sub.prefix + '</code>.'
+      : 'Eftersom <strong>' + esc(sub.name) + '</strong> är störst startar det direkt vid basnätets början: <code class="font-mono font-semibold text-sky-800">' + esc(sub.networkIdIp) + '/' + sub.prefix + '</code>.';
+
+    const crossNote = sub.crossesOctetBoundary
+      ? '<div class="text-xs text-slate-600 bg-slate-50 rounded-md p-3 leading-relaxed"><strong class="text-slate-900">32-bitars oktettövergång:</strong> Blockstorleken (' + fmtNum(sub.blockSize) + ') är större än 256 och slår därför över oktettgränsen från <code class="font-mono">' + esc(sub.networkIdIp) + '</code> till Broadcast <code class="font-mono">' + esc(sub.broadcastIp) + '</code>' + (sub.nextNetworkIp && !sub.nextNetworkOutsideBase ? ', och nästa nät börjar rent på <code class="font-mono font-semibold text-slate-900">' + esc(sub.nextNetworkIp) + '</code>.' : '.') + '</div>'
+      : '';
+
+    return '<div class="flex flex-col gap-6">' +
+      '<p class="text-sm text-slate-700 leading-relaxed">' + intro + '</p>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">' +
+        '<div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col gap-1"><span class="text-xs font-medium text-slate-500">Nät-ID (Start)</span><span class="font-mono tabular-nums text-base font-semibold text-slate-900">' + esc(sub.networkIdIp) + '</span><span class="text-[11px] text-slate-500 font-mono">/' + sub.prefix + ' · Reserverad</span></div>' +
+        '<div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 flex flex-col gap-1"><span class="text-xs font-medium text-emerald-800">Första användbara IP</span><span class="font-mono tabular-nums text-base font-semibold text-slate-900">' + esc(sub.firstHostIp) + '</span><span class="text-[11px] text-emerald-800/80">Nät-ID + 1</span></div>' +
+        '<div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 flex flex-col gap-1"><span class="text-xs font-medium text-emerald-800">Sista användbara IP</span><span class="font-mono tabular-nums text-base font-semibold text-slate-900">' + esc(sub.lastHostIp) + '</span><span class="text-[11px] text-emerald-800/80">Broadcast − 1</span></div>' +
+        '<div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col gap-1"><span class="text-xs font-medium text-slate-500">Broadcast (Slut)</span><span class="font-mono tabular-nums text-base font-semibold text-slate-900">' + esc(sub.broadcastIp) + '</span><span class="text-[11px] text-slate-500">' + (sub.nextNetworkIp ? 'Nästa nät − 1' : 'Slutet av IPv4') + '</span></div>' +
+      '</div>' +
+      '<div class="rounded-lg border border-slate-200 bg-white p-4 flex flex-col gap-3">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-semibold text-slate-900">Hopp till nästa subnät (Blockstorlek)</h3><span class="font-mono text-xs text-slate-500">Blockstorlek = ' + fmtNum(sub.blockSize) + ' adresser</span></div>' +
+        '<div class="flex flex-wrap items-center gap-2.5 font-mono text-sm tabular-nums">' +
+          '<span class="font-semibold text-slate-900">' + esc(sub.networkIdIp) + '</span>' +
+          '<span class="text-sky-700 font-semibold">+ ' + fmtNum(sub.blockSize) + '</span>' +
+          '<span class="text-slate-400">→</span>' +
+          (sub.nextNetworkOutsideBase
+            ? '<span class="font-semibold text-slate-600">' + esc(sub.nextNetworkIp || 'Slutet av IPv4') + ' (utanför basnätet)</span>'
+            : '<span class="font-semibold text-sky-800">' + esc(sub.nextNetworkIp) + ' <span class="font-sans text-xs font-normal text-slate-500">(Nästa lediga Nät-ID)</span></span>') +
+        '</div>' +
+        crossNote +
+      '</div>' +
+      '<div class="text-sm text-emerald-800 pt-1">✓ <strong>' + esc(sub.name) + '</strong> (' + esc(sub.networkIdIp) + '/' + sub.prefix + ') är nu inritat i adressutrymmet och tillagt i subnättabellen nedan.</div>' +
+    '</div>';
+  }
+
+  function renderPracticeChallengeHtml(sub) {
+    const ps = state.practiceStates[sub.id];
+    const prev = sub.sortedIndex > 0 ? state.plan.sortedSubnets[sub.sortedIndex - 1] : null;
+    const netInvalid = ps.checked && !ps.networkIdCorrect && parseIpToUint32(ps.networkIdInput) === null;
+    const bcastInvalid = ps.checked && !ps.broadcastCorrect && parseIpToUint32(ps.broadcastInput) === null;
+    const maskInvalid = ps.checked && !ps.maskCorrect && parseMaskInputToPrefix(ps.maskInput) === null;
+
+    function inputCls(ok) {
+      if (ps.checked && ok) return 'border-emerald-400 bg-emerald-50/50 text-emerald-950';
+      if (ps.checked && !ok) return 'border-rose-300 bg-rose-50/40 text-slate-900';
+      return 'border-slate-300 bg-white text-slate-900 focus:border-sky-600';
+    }
+
+    const hintHtml = (ps.hintShown && !ps.solved)
+      ? '<div class="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 leading-relaxed">' +
+          '<div class="font-semibold mb-0.5">Ledtråd för ' + esc(sub.name) + '</div>' +
+          'Du behöver <code class="font-mono font-semibold">' + fmtNum(sub.requestedHosts) + ' + 2 = ' + fmtNum(sub.requiredAddresses) + '</code> adresser. Minsta tvåpotens är <code class="font-mono font-semibold">2^' + sub.hostBits + ' = ' + fmtNum(sub.blockSize) + '</code>, vilket ger <strong class="font-mono">' + sub.hostBits + ' host-bitar</strong> och hopp <strong class="font-mono">+' + sub.magicNumber + '</strong> i oktett ' + (sub.interestingOctetIndex + 1) + '.' +
+        '</div>'
+      : '';
+
+    const solvedHtml = ps.solved
+      ? '<div class="rounded-lg border p-4 flex flex-col gap-3 ' + (ps.revealedSolution ? 'border-slate-200 bg-slate-50/80' : 'border-emerald-200 bg-emerald-50/60') + '">' +
+          '<div class="text-sm font-semibold ' + (ps.revealedSolution ? 'text-slate-900' : 'text-emerald-950') + '">' +
+            (ps.revealedSolution ? 'Facit visat för ' + esc(sub.name) : ps.attempts === 1 ? '✓ Snyggt! Helt rätt på första försöket för ' + esc(sub.name) + '.' : '✓ Helt rätt för ' + esc(sub.name) + ' (' + ps.attempts + ' försök).') +
+          '</div>' +
+          '<div class="text-xs text-slate-600">Subnätet är nu tillagt i adressutrymmet och subnättabellen nedan. Klicka på <strong>Nästa steg</strong> för att fortsätta.</div>' +
+          '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200/70 text-xs">' +
+            '<div><div class="text-slate-500">Nät-ID &amp; CIDR</div><div class="font-mono font-semibold text-slate-900">' + esc(sub.networkIdIp) + '/' + sub.prefix + '</div></div>' +
+            '<div><div class="text-slate-500">Subnätmask</div><div class="font-mono font-semibold text-slate-900">' + esc(sub.maskIp) + '</div></div>' +
+            '<div><div class="text-slate-500">Användbart intervall</div><div class="font-mono font-semibold text-emerald-800">' + esc(sub.firstHostIp) + ' – ' + esc(sub.lastHostIp) + '</div></div>' +
+            '<div><div class="text-slate-500">Broadcast</div><div class="font-mono font-semibold text-slate-900">' + esc(sub.broadcastIp) + '</div></div>' +
+          '</div>' +
+        '</div>'
+      : '';
+
+    return '<div class="flex flex-col gap-5">' +
+      '<div class="rounded-lg border border-slate-200 bg-slate-50/75 p-4 flex flex-col gap-2">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<div class="flex items-center gap-2 text-sm">' +
+            '<span class="w-3 h-3 rounded-sm shrink-0" style="background:' + sub.color.swatch + '"></span>' +
+            '<span class="font-semibold text-slate-900">' + esc(sub.name) + '</span>' +
+            '<span class="text-slate-300">·</span>' +
+            '<span>Behov: <strong class="font-mono tabular-nums text-slate-900">' + fmtNum(sub.requestedHosts) + ' hosts</strong></span>' +
+          '</div>' +
+          '<span class="text-xs font-mono text-slate-500">Basnät: ' + esc(state.plan.base.networkIdIp) + '/' + state.plan.base.prefix + '</span>' +
+        '</div>' +
+        '<p class="text-xs sm:text-sm text-slate-600 leading-relaxed">' +
+          (prev
+            ? 'Föregående subnät (<strong>' + esc(prev.name) + '</strong>) slutade på Broadcast <code class="font-mono font-semibold text-slate-900">' + esc(prev.broadcastIp) + '</code>. Fyll i Nät-ID, Broadcast och ny subnätmask för <strong>' + esc(sub.name) + '</strong>.'
+            : 'Detta är det största subnätet och börjar direkt vid basnätets startadress <code class="font-mono font-semibold text-slate-900">' + esc(state.plan.base.networkIdIp) + '</code>. Fyll i Nät-ID, Broadcast och ny subnätmask.') +
+        '</p>' +
+      '</div>' +
+      '<form id="practice-form" data-subnet-id="' + esc(sub.id) + '" class="flex flex-col gap-4">' +
+        '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
+          '<div class="flex flex-col gap-1.5">' +
+            '<label for="p-net" class="text-xs font-semibold text-slate-700">Nät-ID</label>' +
+            '<input id="p-net" type="text" autocomplete="off" ' + (ps.solved ? 'disabled' : '') + ' value="' + esc(ps.networkIdInput) + '" placeholder="' + esc(state.plan.base.networkIdIp) + '" class="h-10 px-3 rounded-lg border font-mono text-sm focus:outline-none ' + inputCls(ps.networkIdCorrect) + '" />' +
+            (ps.checked ? '<div class="text-xs ' + (ps.networkIdCorrect ? 'text-emerald-800' : 'text-rose-700') + '">' + (ps.networkIdCorrect ? '✓ Rätt!' : netInvalid ? '✕ Ogiltigt IPv4-format.' : prev ? '✕ Inte riktigt — starta på ' + esc(prev.broadcastIp) + ' + 1.' : '✕ Inte riktigt — börja på basnätets Nät-ID (' + esc(state.plan.base.networkIdIp) + ').') + '</div>' : '') +
+          '</div>' +
+          '<div class="flex flex-col gap-1.5">' +
+            '<label for="p-bcast" class="text-xs font-semibold text-slate-700">Broadcast-adress</label>' +
+            '<input id="p-bcast" type="text" autocomplete="off" ' + (ps.solved ? 'disabled' : '') + ' value="' + esc(ps.broadcastInput) + '" placeholder="t.ex. 192.168.1.63" class="h-10 px-3 rounded-lg border font-mono text-sm focus:outline-none ' + inputCls(ps.broadcastCorrect) + '" />' +
+            (ps.checked ? '<div class="text-xs ' + (ps.broadcastCorrect ? 'text-emerald-800' : 'text-rose-700') + '">' + (ps.broadcastCorrect ? '✓ Rätt!' : bcastInvalid ? '✕ Ogiltigt IPv4-format.' : '✕ Inte riktigt — räkna Nät-ID + blockstorlek − 1.') + '</div>' : '') +
+          '</div>' +
+          '<div class="flex flex-col gap-1.5">' +
+            '<label for="p-mask" class="text-xs font-semibold text-slate-700">Ny mask (decimal eller CIDR)</label>' +
+            '<input id="p-mask" type="text" autocomplete="off" ' + (ps.solved ? 'disabled' : '') + ' value="' + esc(ps.maskInput) + '" placeholder="255.255.255.192 eller /26" class="h-10 px-3 rounded-lg border font-mono text-sm focus:outline-none ' + inputCls(ps.maskCorrect) + '" />' +
+            (ps.checked ? '<div class="text-xs ' + (ps.maskCorrect ? 'text-emerald-800' : 'text-rose-700') + '">' + (ps.maskCorrect ? '✓ Rätt! (/' + sub.prefix + ' · ' + esc(sub.maskIp) + ')' : maskInvalid ? '✕ Skriv giltig mask (t.ex. 255.255.255.192) eller /26.' : '✕ Inte riktigt — hitta minsta 2ⁿ ≥ hosts + 2 och ta 32 − n.') + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+        (!ps.solved
+          ? '<div class="flex flex-wrap items-center justify-between gap-3 pt-1">' +
+              '<div class="flex flex-wrap items-center gap-2">' +
+                '<button type="submit" class="h-10 px-5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold cursor-pointer">Rätta</button>' +
+                '<button type="button" id="p-hint-btn" class="h-10 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">' + (ps.hintShown ? 'Dölj ledtråd' : 'Visa ledtråd') + '</button>' +
+              '</div>' +
+              '<button type="button" id="p-reveal-btn" class="h-9 px-3 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Visa facit</button>' +
+            '</div>'
+          : '') +
+      '</form>' +
+      hintHtml +
+      solvedHtml +
+    '</div>';
+  }
+
+  function renderSummaryHtml() {
+    const plan = state.plan;
+    const indep = plan.sortedSubnets.filter(s => { const st = state.practiceStates[s.id]; return st && st.solved && !st.revealedSolution; }).length;
+    const firstTry = plan.sortedSubnets.filter(s => { const st = state.practiceStates[s.id]; return st && st.solved && !st.revealedSolution && st.attempts === 1; }).length;
+
+    return '<div class="flex flex-col gap-6">' +
+      '<div class="flex flex-col gap-1">' +
+        '<p class="text-sm sm:text-base text-slate-700">✓ Alla <strong>' + plan.sortedSubnets.length + ' subnät</strong> är nu beräknade och placerade i basnätet <code class="font-mono font-semibold text-slate-900">' + esc(plan.base.networkIdIp) + '/' + plan.base.prefix + '</code> utan överlappning.</p>' +
+        (state.practiceMode ? '<p class="text-xs sm:text-sm text-emerald-800 font-medium">Resultat i övningsläge: ' + indep + ' av ' + plan.sortedSubnets.length + ' subnät lösta på egen hand (' + firstTry + ' på första försöket).</p>' : '') +
+      '</div>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 border-y border-slate-100 py-5">' +
+        '<div><div class="text-xs text-slate-500">Allokerat utrymme</div><div class="font-mono tabular-nums text-xl font-semibold text-slate-900">' + fmtNum(plan.totalAllocatedAddresses) + ' IP</div><div class="text-xs text-slate-600">' + fmtPct(plan.utilizationPercent) + ' av basnätet</div></div>' +
+        '<div><div class="text-xs text-slate-500">Ledigt utrymme kvar</div><div class="font-mono tabular-nums text-xl font-semibold text-emerald-700">' + fmtNum(plan.freeAddresses) + ' IP</div><div class="text-xs text-slate-600">' + fmtPct(100 - plan.utilizationPercent) + ' kvar för tillväxt</div></div>' +
+        '<div><div class="text-xs text-slate-500">Nästa lediga startadress</div><div class="font-mono tabular-nums text-xl font-semibold text-sky-800">' + esc(plan.nextFreeNetworkIp || 'Fullt utnyttjat') + '</div><div class="text-xs text-slate-600">' + (plan.nextFreeNetworkIp ? 'Redo för fler subnät' : '0 adresser kvar') + '</div></div>' +
+      '</div>' +
+      '<div class="flex flex-wrap items-center justify-between gap-3">' +
+        '<p class="text-xs text-slate-500">Du kan backa med <strong>Föregående steg</strong> eller klicka på valfritt steg ovan.</p>' +
+        '<div class="flex flex-wrap items-center gap-2">' +
+          '<button type="button" id="summary-random-btn" class="h-9 px-3.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-xs font-semibold text-white cursor-pointer">Slumpa ny övningsuppgift</button>' +
+          '<button type="button" id="summary-csv-btn" class="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer">Ladda ner CSV</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* -------------------- Address Space Bar Rendering -------------------- */
+
+  function renderAddressBar() {
+    const el = document.getElementById('adressutrymme');
+    const base = state.plan ? state.plan.base : inspectBaseNetwork(state.baseIp, state.basePrefix);
+    const committed = getCommittedSubnets();
+    const allocTotal = committed.reduce((sum, s) => sum + s.blockSize, 0);
+    const total = base ? base.totalAddresses : 0;
+    const free = Math.max(0, total - allocTotal);
+    const usedPct = total > 0 ? (allocTotal / total) * 100 : 0;
+
+    let items = [];
+    let freeW = 100;
+    if (base && total > 0) {
+      if (state.scaleMode === 'linear') {
+        items = committed.map(s => ({ sub: s, w: (s.blockSize / total) * 100 }));
+        freeW = (free / total) * 100;
+      } else {
+        const sw = committed.map(s => Math.max(1, Math.log2(s.blockSize)));
+        const fw = free > 0 ? Math.max(1, Math.log2(free + 1)) : 0;
+        const sumW = sw.reduce((a, b) => a + b, 0) + fw;
+        items = committed.map((s, i) => ({ sub: s, w: (sw[i] / sumW) * 100 }));
+        freeW = (fw / sumW) * 100;
+      }
+    }
+
+    const blocksHtml = items.map(it => {
+      const s = it.sub;
+      const showLabel = it.w >= 11;
+      const minW = Math.max(it.w, state.scaleMode === 'linear' ? 0.6 : 4);
+      return '<button type="button" data-bar-sub="' + esc(s.id) + '" style="width:' + minW + '%;background:' + s.color.swatch + '" title="' + esc(s.name + ': ' + s.networkIdIp + '/' + s.prefix + ' (' + fmtNum(s.blockSize) + ' IP)') + '" class="bar-block h-full border-r border-white/60 text-white px-2 flex flex-col items-start justify-center overflow-hidden hover:opacity-100 opacity-95 cursor-pointer">' +
+        (showLabel ? '<span class="text-xs font-semibold leading-tight truncate w-full text-left">' + esc(s.name) + '</span><span class="text-[10px] font-mono opacity-90 leading-tight">/' + s.prefix + '</span>' : '') +
+      '</button>';
+    }).join('');
+
+    const freeBlockHtml = free > 0
+      ? '<div style="width:' + Math.max(freeW, 0) + '%" class="h-full bg-slate-100 flex items-center justify-center px-3 overflow-hidden min-w-0 flex-1"><span class="text-xs font-medium text-slate-500 truncate">Ledigt utrymme (' + fmtNum(free) + ' IP)</span></div>'
+      : '';
+
+    const legendHtml = committed.length === 0
+      ? '<span class="text-slate-500">Inga subnät tilldelade ännu. Klicka dig fram i stegen ovan för att se blocken fyllas i.</span>'
+      : committed.map(s =>
+          '<button type="button" data-bar-sub="' + esc(s.id) + '" class="inline-flex items-center gap-1.5 hover:text-slate-900 cursor-pointer"><span class="w-2.5 h-2.5 rounded-sm" style="background:' + s.color.swatch + '"></span><span class="font-medium text-slate-800">' + esc(s.name) + '</span><span class="font-mono text-slate-500">/' + s.prefix + '</span></button>'
+        ).join('') + (free > 0 ? '<span class="inline-flex items-center gap-1.5 text-slate-500"><span class="w-2.5 h-2.5 rounded-sm bg-slate-200 border border-slate-300"></span>Ledigt</span>' : '');
+
+    el.innerHTML =
+      '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+        '<div class="flex flex-col gap-0.5">' +
+          '<h2 class="text-base font-semibold text-slate-900">Visuellt adressutrymme</h2>' +
+          (base
+            ? '<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500"><span class="font-mono font-medium text-slate-700">' + esc(base.networkIdIp) + '/' + base.prefix + '</span><span class="text-slate-300">·</span><span>Upptaget: <strong class="text-slate-800">' + fmtNum(allocTotal) + '</strong> (' + fmtPct(usedPct) + ')</span><span class="text-slate-300">·</span><span>Ledigt: <strong class="text-slate-800">' + fmtNum(free) + '</strong> IP</span></div>'
+            : '<p class="text-xs text-slate-500">Ange ett giltigt basnät för att se adressutrymmet.</p>') +
+        '</div>' +
+        (base
+          ? '<div class="inline-flex items-center p-1 bg-slate-100 rounded-lg shrink-0">' +
+              '<button type="button" data-scale="linear" class="px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ' + (state.scaleMode === 'linear' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '">Proportionell</button>' +
+              '<button type="button" data-scale="log" class="px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ' + (state.scaleMode === 'log' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '">Logaritmisk</button>' +
+            '</div>'
+          : '') +
+      '</div>' +
+      (base
+        ? '<div class="flex flex-col gap-2">' +
+            '<div class="w-full h-12 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden flex">' + blocksHtml + freeBlockHtml + '</div>' +
+            '<div class="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500"><span>Start: ' + esc(base.networkIdIp) + '</span>' + (state.scaleMode === 'log' ? '<span class="font-sans text-slate-400">Logaritmisk visning</span>' : '') + '<span>Slut: ' + esc(base.broadcastIp) + '</span></div>' +
+          '</div>' +
+          '<div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600">' + legendHtml + '</div>'
+        : '');
+  }
+
+  /* -------------------- Summary Table Rendering -------------------- */
+
+  function renderTable() {
+    const el = document.getElementById('subnattabell');
+    const committed = getCommittedSubnets();
+    const totalExpected = state.plan ? state.plan.sortedSubnets.length : state.subnets.length;
+    const activeStep = state.plan ? getActiveSteps()[state.currentStepIndex] : null;
+    const activeSubId = (state.plan && activeStep && activeStep.subnetIndex !== null) ? state.plan.sortedSubnets[activeStep.subnetIndex].id : null;
+
+    const rowsHtml = committed.length === 0
+      ? '<tr><td colspan="9" class="py-10 px-6 text-center text-sm text-slate-500">Tabellen fylls på rad för rad i takt med att varje subnät blir färdigräknat.</td></tr>'
+      : committed.map(s =>
+          '<tr data-row-sub="' + esc(s.id) + '" class="transition-colors cursor-pointer ' + (s.id === activeSubId ? 'bg-sky-50/60' : 'hover:bg-slate-50/80') + '">' +
+            '<td class="py-3.5 pl-5 sm:pl-6 pr-3 font-medium text-slate-900 whitespace-nowrap"><span class="inline-flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:' + s.color.swatch + '"></span>' + esc(s.name) + '</span></td>' +
+            '<td class="py-3.5 px-3 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">' + fmtNum(s.requestedHosts) + '</td>' +
+            '<td class="py-3.5 px-3 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">' + fmtNum(s.blockSize) + ' <span class="text-xs text-slate-400">(' + fmtNum(s.usableHosts) + ')</span></td>' +
+            '<td class="py-3.5 px-3 font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">' + esc(s.networkIdIp) + '</td>' +
+            '<td class="py-3.5 px-3 font-mono tabular-nums font-semibold text-sky-800 whitespace-nowrap">/' + s.prefix + '</td>' +
+            '<td class="py-3.5 px-3 font-mono tabular-nums text-slate-700 whitespace-nowrap">' + esc(s.maskIp) + '</td>' +
+            '<td class="py-3.5 px-3 font-mono tabular-nums text-emerald-800 whitespace-nowrap">' + esc(s.firstHostIp) + '</td>' +
+            '<td class="py-3.5 px-3 font-mono tabular-nums text-emerald-800 whitespace-nowrap">' + esc(s.lastHostIp) + '</td>' +
+            '<td class="py-3.5 pl-3 pr-5 sm:pr-6 font-mono tabular-nums text-slate-700 whitespace-nowrap">' + esc(s.broadcastIp) + '</td>' +
+          '</tr>'
+        ).join('');
+
+    el.innerHTML =
+      '<div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+        '<div class="flex flex-col gap-0.5">' +
+          '<h2 class="text-base font-semibold text-slate-900">Sammanställningstabell (VLSM)</h2>' +
+          '<span class="text-xs text-slate-500 tabular-nums">' + committed.length + ' av ' + totalExpected + ' subnät beräknade</span>' +
+        '</div>' +
+        (committed.length > 0
+          ? '<div class="flex items-center gap-2 shrink-0">' +
+              '<button type="button" id="copy-table-btn" class="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">Kopiera tabell</button>' +
+              '<button type="button" id="export-csv-btn" class="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">Exportera CSV</button>' +
+            '</div>'
+          : '') +
+      '</div>' +
+      '<div class="overflow-x-auto">' +
+        '<table class="w-full text-left border-collapse">' +
+          '<thead><tr class="border-b border-slate-200 bg-slate-50/75 text-xs font-semibold text-slate-600">' +
+            '<th class="py-3 pl-5 sm:pl-6 pr-3 whitespace-nowrap">Subnätsnamn</th>' +
+            '<th class="py-3 px-3 text-right whitespace-nowrap">Behov</th>' +
+            '<th class="py-3 px-3 text-right whitespace-nowrap">Allokerad storlek</th>' +
+            '<th class="py-3 px-3 whitespace-nowrap">Nät-ID</th>' +
+            '<th class="py-3 px-3 whitespace-nowrap">CIDR</th>' +
+            '<th class="py-3 px-3 whitespace-nowrap">Subnätmask</th>' +
+            '<th class="py-3 px-3 whitespace-nowrap">Första IP</th>' +
+            '<th class="py-3 px-3 whitespace-nowrap">Sista IP</th>' +
+            '<th class="py-3 pl-3 pr-5 sm:pr-6 whitespace-nowrap">Broadcast</th>' +
+          '</tr></thead>' +
+          '<tbody class="divide-y divide-slate-100 text-sm">' + rowsHtml + '</tbody>' +
+        '</table>' +
+      '</div>';
+  }
+
+  function renderAll() {
+    renderConfig();
+    renderStage();
+    renderAddressBar();
+    renderTable();
+  }
+
+  /* -------------------- Actions -------------------- */
+
+  function startCalculation() {
+    const res = calculateVlsmPlan(state.baseIp, state.basePrefix, state.subnets);
+    if (!res.ok) {
+      state.error = { title: res.errorTitle, message: res.errorMessage, detail: res.errorDetail };
+      renderConfig();
+      return;
+    }
+    state.error = null;
+    state.plan = res.plan;
+    state.practiceStates = initPracticeStates(res.plan);
+    state.currentStepIndex = 0;
+    state.isDirty = false;
+    state.scaleMode = res.plan.recommendLogScale ? 'log' : 'linear';
+    renderAll();
+  }
+
+  function applyPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    state.baseIp = p.baseIp;
+    state.basePrefix = p.prefix;
+    state.subnets = p.subnets.map(s => ({ id: 'p-' + (idSeq++), name: s.name, hosts: s.hosts }));
+    state.plan = null;
+    state.practiceStates = {};
+    state.currentStepIndex = 0;
+    state.error = null;
+    state.isDirty = false;
+    renderAll();
+  }
+
+  function triggerRandomExercise() {
+    const rnd = generateRandomExercise();
+    state.baseIp = rnd.baseIp;
+    state.basePrefix = rnd.prefix;
+    state.subnets = rnd.subnets;
+    state.error = null;
+    state.isDirty = false;
+    startCalculation();
+  }
+
+  function exportCsv() {
+    const committed = getCommittedSubnets();
+    if (!state.plan || !committed.length) return;
+    const headers = ['Subnätsnamn', 'Behov (hosts)', 'Allokerad storlek', 'Användbara hosts', 'Nät-ID', 'CIDR', 'Subnätmask', 'Första IP', 'Sista IP', 'Broadcast'];
+    const rows = committed.map(s => [
+      '"' + s.name.replace(/"/g, '""') + '"',
+      s.requestedHosts, s.blockSize, s.usableHosts,
+      s.networkIdIp, '/' + s.prefix, s.maskIp, s.firstHostIp, s.lastHostIp, s.broadcastIp
+    ].join(','));
+    const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'vlsm-' + state.plan.base.networkIdIp + '-' + state.plan.base.prefix + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function copyTable() {
+    const committed = getCommittedSubnets();
+    if (!committed.length) return;
+    const headers = ['Subnätsnamn', 'Behov', 'Allokerad storlek', 'Nät-ID', 'CIDR', 'Subnätmask', 'Första IP', 'Sista IP', 'Broadcast'];
+    const rows = committed.map(s => [s.name, s.requestedHosts, s.blockSize, s.networkIdIp, '/' + s.prefix, s.maskIp, s.firstHostIp, s.lastHostIp, s.broadcastIp].join('\t'));
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText([headers.join('\t'), ...rows].join('\n')).then(() => {
+        const btn = document.getElementById('copy-table-btn');
+        if (btn) { btn.textContent = '✓ Kopierad'; setTimeout(() => { btn.textContent = 'Kopiera tabell'; }, 1800); }
+      }).catch(() => {});
+    }
+  }
+
+  function selectSubnetById(subId) {
+    if (!state.plan) return;
+    const sub = state.plan.sortedSubnets.find(s => s.id === subId);
+    if (!sub) return;
+    const targetKind = state.practiceMode ? 'practice_challenge' : 'addresses_jump';
+    const idx = getActiveSteps().findIndex(st => st.kind === targetKind && st.subnetIndex === sub.sortedIndex);
+    if (idx !== -1 && idx <= getMaxUnlockedStepIndex()) {
+      state.currentStepIndex = idx;
+      renderStage();
+      renderAddressBar();
+      renderTable();
+    }
+  }
+
+  /* -------------------- Event Listeners -------------------- */
+
+  document.getElementById('base-ip-input').addEventListener('input', (e) => {
+    state.baseIp = e.target.value;
+    state.error = null;
+    if (state.plan) state.isDirty = true;
+    renderConfig();
+    renderAddressBar();
+  });
+
+  cidrSelect.addEventListener('change', (e) => {
+    state.basePrefix = Number(e.target.value);
+    state.error = null;
+    if (state.plan) state.isDirty = true;
+    renderConfig();
+    renderAddressBar();
+  });
+
+  document.getElementById('base-cidr-slider').addEventListener('input', (e) => {
+    state.basePrefix = Number(e.target.value);
+    state.error = null;
+    if (state.plan) state.isDirty = true;
+    renderConfig();
+    renderAddressBar();
+  });
+
+  document.getElementById('subnets-list').addEventListener('input', (e) => {
+    const nameId = e.target.getAttribute('data-sub-name');
+    const hostsId = e.target.getAttribute('data-sub-hosts');
+    if (nameId) {
+      const s = state.subnets.find(x => x.id === nameId);
+      if (s) s.name = e.target.value;
+    } else if (hostsId) {
+      const s = state.subnets.find(x => x.id === hostsId);
+      if (s) s.hosts = e.target.value.trim() === '' ? NaN : Number(e.target.value);
+    }
+    state.error = null;
+    if (state.plan) state.isDirty = true;
+    // Update live capacity without re-rendering input focus away
+    const preview = inspectBaseNetwork(state.baseIp, state.basePrefix);
+    if (preview) {
+      let liveTotal = 0;
+      state.subnets.forEach(s => { if (Number.isInteger(s.hosts) && s.hosts >= 1 && s.hosts <= 16777214) liveTotal += Math.pow(2, findRequiredHostBits(s.hosts)); });
+      const over = liveTotal > preview.totalAddresses;
+      document.getElementById('live-capacity-row').innerHTML =
+        '<span class="text-slate-500">Krävs (inkl. 2ⁿ-block):</span><span class="font-mono tabular-nums font-medium ' + (over ? 'text-rose-700' : 'text-slate-800') + '">' + fmtNum(liveTotal) + ' / ' + fmtNum(preview.totalAddresses) + ' IP</span>';
+    }
+  });
+
+  document.getElementById('subnets-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove-sub]');
+    if (!btn || state.subnets.length <= 1) return;
+    const id = btn.getAttribute('data-remove-sub');
+    state.subnets = state.subnets.filter(s => s.id !== id);
+    state.error = null;
+    if (state.plan) state.isDirty = true;
+    renderConfig();
+  });
+
+  document.getElementById('add-subnet-btn').addEventListener('click', () => {
+    state.subnets.push({ id: 'c-' + (idSeq++), name: 'Subnät ' + (state.subnets.length + 1), hosts: 10 });
+    state.error = null;
+    if (state.plan) state.isDirty = true;
+    renderConfig();
+  });
+
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyPreset(btn.getAttribute('data-preset')));
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', () => applyPreset('office-24'));
+  document.getElementById('random-btn').addEventListener('click', triggerRandomExercise);
+  document.getElementById('start-calc-btn').addEventListener('click', startCalculation);
+  document.getElementById('header-start-btn').addEventListener('click', startCalculation);
+
+  // Delegated events inside StepStage
+  document.getElementById('steg-for-steg').addEventListener('click', (e) => {
+    if (e.target.closest('#toggle-practice-btn')) {
+      state.practiceMode = !state.practiceMode;
+      if (state.plan) {
+        state.currentStepIndex = 0;
+        if (state.practiceMode) state.practiceStates = initPracticeStates(state.plan);
+      }
+      renderAll();
+      return;
+    }
+    if (e.target.closest('#stage-start-btn')) { startCalculation(); return; }
+    if (e.target.closest('#stage-random-btn') || e.target.closest('#summary-random-btn')) { triggerRandomExercise(); return; }
+    if (e.target.closest('#summary-csv-btn')) { exportCsv(); return; }
+    if (e.target.closest('#prev-step-btn')) {
+      if (state.currentStepIndex > 0) { state.currentStepIndex--; renderStage(); renderAddressBar(); renderTable(); }
+      return;
+    }
+    if (e.target.closest('#next-step-btn')) {
+      const steps = getActiveSteps();
+      if (!isNextLocked() && state.currentStepIndex < steps.length - 1) {
+        state.currentStepIndex++;
+        renderStage(); renderAddressBar(); renderTable();
+      }
+      return;
+    }
+    const gotoBtn = e.target.closest('[data-goto-step]');
+    if (gotoBtn && !gotoBtn.disabled) {
+      const target = Number(gotoBtn.getAttribute('data-goto-step'));
+      if (target <= getMaxUnlockedStepIndex()) {
+        state.currentStepIndex = target;
+        renderStage(); renderAddressBar(); renderTable();
+      }
+      return;
+    }
+    if (e.target.closest('#p-hint-btn')) {
+      const form = document.getElementById('practice-form');
+      if (form) {
+        const subId = form.getAttribute('data-subnet-id');
+        if (state.practiceStates[subId]) {
+          state.practiceStates[subId].hintShown = !state.practiceStates[subId].hintShown;
+          renderStage();
+        }
+      }
+      return;
+    }
+    if (e.target.closest('#p-reveal-btn')) {
+      const form = document.getElementById('practice-form');
+      if (form && state.plan) {
+        const subId = form.getAttribute('data-subnet-id');
+        const sub = state.plan.sortedSubnets.find(s => s.id === subId);
+        const ps = state.practiceStates[subId];
+        if (sub && ps) {
+          ps.networkIdInput = sub.networkIdIp;
+          ps.broadcastInput = sub.broadcastIp;
+          ps.maskInput = sub.maskIp + ' (/' + sub.prefix + ')';
+          ps.checked = true;
+          ps.networkIdCorrect = true;
+          ps.broadcastCorrect = true;
+          ps.maskCorrect = true;
+          ps.solved = true;
+          ps.revealedSolution = true;
+          renderStage(); renderAddressBar(); renderTable();
+        }
+      }
+    }
+  });
+
+  document.getElementById('steg-for-steg').addEventListener('input', (e) => {
+    const form = document.getElementById('practice-form');
+    if (!form) return;
+    const subId = form.getAttribute('data-subnet-id');
+    const ps = state.practiceStates[subId];
+    if (!ps || ps.solved) return;
+    if (e.target.id === 'p-net') ps.networkIdInput = e.target.value;
+    if (e.target.id === 'p-bcast') ps.broadcastInput = e.target.value;
+    if (e.target.id === 'p-mask') ps.maskInput = e.target.value;
+  });
+
+  document.getElementById('steg-for-steg').addEventListener('submit', (e) => {
+    if (e.target.id !== 'practice-form') return;
+    e.preventDefault();
+    const subId = e.target.getAttribute('data-subnet-id');
+    const sub = state.plan && state.plan.sortedSubnets.find(s => s.id === subId);
+    const ps = state.practiceStates[subId];
+    if (!sub || !ps || ps.solved) return;
+
+    const netOk = parseIpToUint32(ps.networkIdInput) === sub.networkIdInt;
+    const bcastOk = parseIpToUint32(ps.broadcastInput) === sub.broadcastInt;
+    const maskOk = parseMaskInputToPrefix(ps.maskInput) === sub.prefix;
+
+    ps.attempts += 1;
+    ps.checked = true;
+    ps.networkIdCorrect = netOk;
+    ps.broadcastCorrect = bcastOk;
+    ps.maskCorrect = maskOk;
+    ps.solved = netOk && bcastOk && maskOk;
+
+    renderStage(); renderAddressBar(); renderTable();
+  });
+
+  // Delegated events inside AddressSpaceBar
+  document.getElementById('adressutrymme').addEventListener('click', (e) => {
+    const scaleBtn = e.target.closest('[data-scale]');
+    if (scaleBtn) {
+      state.scaleMode = scaleBtn.getAttribute('data-scale');
+      renderAddressBar();
+      return;
+    }
+    const barBtn = e.target.closest('[data-bar-sub]');
+    if (barBtn) selectSubnetById(barBtn.getAttribute('data-bar-sub'));
+  });
+
+  // Delegated events inside SubnetTable
+  document.getElementById('subnattabell').addEventListener('click', (e) => {
+    if (e.target.closest('#copy-table-btn')) { copyTable(); return; }
+    if (e.target.closest('#export-csv-btn')) { exportCsv(); return; }
+    const row = e.target.closest('[data-row-sub]');
+    if (row) selectSubnetById(row.getAttribute('data-row-sub'));
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (!state.plan) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    const steps = getActiveSteps();
+    if (e.key === 'ArrowRight' && !isNextLocked() && state.currentStepIndex < steps.length - 1) {
+      e.preventDefault();
+      state.currentStepIndex++;
+      renderStage(); renderAddressBar(); renderTable();
+    } else if (e.key === 'ArrowLeft' && state.currentStepIndex > 0) {
+      e.preventDefault();
+      state.currentStepIndex--;
+      renderStage(); renderAddressBar(); renderTable();
+    }
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
